@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Filter, FileText, Download, Users, Building2, PiggyBank, TrendingUp, BarChart3, ClipboardList, Wallet, CheckCircle2, Shield, Globe, Settings2, Search, Bell, KeySquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -259,12 +260,13 @@ function FundsOverview() {
   )
 }
 
-function LPsAndCommitments() {
+function LPsAndCommitments({ routeLpId }) {
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [rows, setRows] = useState([])
   const [view, setView] = useState('list')
+  const navigate = useNavigate()
   const [sortKey, setSortKey] = useState('name')
   const [sortDir, setSortDir] = useState('asc')
   const [page, setPage] = useState(1)
@@ -302,6 +304,13 @@ function LPsAndCommitments() {
       .finally(()=> setLoading(false))
     return ()=>{ mounted = false }
   },[])
+  // When route carries lp id, prefer detail view and preselect
+  useEffect(()=>{
+    if (!routeLpId) return
+    setView('detail')
+    const found = rows.find(r => String(r.id) === String(routeLpId))
+    if (found) setDetailLP(found)
+  }, [routeLpId, rows])
   // Load LP commitments when entering detail view
   useEffect(()=>{
     const run = async()=>{
@@ -433,7 +442,7 @@ function LPsAndCommitments() {
           subtitle={detailLP?.id}
           actions={
             <div className="flex gap-2 items-center">
-              <Button variant="outline" onClick={()=> setView('list')}>返回列表</Button>
+              <Button variant="outline" onClick={()=> { if (routeLpId) navigate('/'); else setView('list') }}>返回列表</Button>
               <Button variant="outline" onClick={()=>{ if (!detailLP) return; setEditLP(detailLP); setEditOpen(true) }}>编辑</Button>
               <Button variant="outline" onClick={()=>{ if (!detailLP) return; success('Invite sent') }}>邀请 Portal</Button>
             </div>
@@ -462,7 +471,7 @@ function LPsAndCommitments() {
                 {(loading ? LPS : paged).map(lp => (
                   <tr key={lp.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                     <td className="py-2"><input type="checkbox" checked={selected.has(lp.id)} onChange={(e)=>{ const s=new Set(selected); if(e.target.checked) s.add(lp.id); else s.delete(lp.id); setSelected(s) }} /></td>
-                <td className="py-2 cursor-pointer" onClick={()=>{ setDetailLP(lp); setView('detail') }}>
+                <td className="py-2 cursor-pointer" onClick={()=>{ setDetailLP(lp); navigate(`/lps/${encodeURIComponent(lp.id)}`) }}>
                   <div className="font-medium">{lp.name}</div>
                   <div className="text-xs text-muted-foreground">{lp.id}</div>
                 </td>
@@ -1655,6 +1664,11 @@ function ThemeToggle() {
 
 export default function App() {
   const [active, setActive] = useState('funds')
+  const location = useLocation()
+  const routeLPId = useMemo(()=>{
+    const m = /^\/lps\/([^/]+)$/.exec(location.pathname)
+    return m ? decodeURIComponent(m[1]) : null
+  }, [location.pathname])
   const ActiveComp = useMemo(() => NAV_ITEMS.find(n => n.key===active)?.comp || FundsOverview, [active])
 
   return (
@@ -1721,7 +1735,11 @@ export default function App() {
               transition={{ duration: 0.18 }}
               className="space-y-4"
             >
-              <ActiveComp onOpenCreate={() => {}} />
+              {routeLPId ? (
+                <LPsAndCommitments routeLpId={routeLPId} />
+              ) : (
+                <ActiveComp onOpenCreate={() => {}} />
+              )}
             </motion.div>
           </AnimatePresence>
         </section>
